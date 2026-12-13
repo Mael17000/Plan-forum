@@ -39,7 +39,7 @@ svg.mv .it{cursor:grab}svg.mv .it:active{cursor:grabbing}.sw{width:22px;height:2
 <div class="bar">
   <span id="info">Cliquez sur un élément jaune pour le sélectionner, puis glissez-le.</span>
   <span style="margin-left:auto;display:flex;gap:6px">
-    <span id="tints" style="display:flex;gap:4px;align-items:center"><span style="font-size:12px">Couleur du meuble</span></span><button id="lock" disabled>Verrouiller</button><button id="rotl" disabled>↺ 15°</button>
+    <label style="font-size:12px;display:flex;gap:4px;align-items:center">Angle <input type="number" id="ang" min="0" max="360" step="1" style="width:62px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:transparent;color:inherit;font:inherit" disabled>°</label><span id="tints" style="display:flex;gap:4px;align-items:center"><span style="font-size:12px">Couleur du meuble</span></span><button id="lock" disabled>Verrouiller</button><button id="rotl" disabled>↺ 15°</button>
     <button id="rotr" disabled>↻ 15°</button>
     <button id="dup" disabled>Dupliquer</button>
     <button id="del" class="danger" disabled>Supprimer</button>
@@ -174,14 +174,16 @@ function render(){
     el('rect',{x:-3,y:-3,width:it.w+6,height:it.h+6,fill:'transparent'},g);
     el('image',{href:tinted(it.from||it.id,it.tint),x:0,y:0,width:it.w,height:it.h,'pointer-events':'none'},g);
     if(it.locked)lockIcon(g,-13,-13);
+    if(it.id===sel&&!it.locked)rotHandle(g,it.id,it.w/2,-3);
     if(it.id===sel)el('rect',{x:-3,y:-3,width:it.w+6,height:it.h+6,fill:'none',stroke:'#e8512b','stroke-width':2,'stroke-dasharray':'5 3','pointer-events':'none'},g);
   }
   const cp=cur();
   for(const id of['rotl','rotr','del'])$(id).disabled=!cp||readOnly||!!cp.locked;
   $('dup').disabled=!cp||readOnly;$('lock').disabled=!cp||readOnly;
+  const an=$('ang');an.disabled=!cp||readOnly||!!cp.locked||cp.kind==='path';if(document.activeElement!==an)an.value=cp&&cp.kind!=='path'?Math.round(cp.r||0):'';
   $('lock').textContent=cp&&cp.locked?'Déverrouiller':'Verrouiller';
   for(const b of document.querySelectorAll('.sw')){b.disabled=!cp||!!cp.kind||readOnly||!!cp.locked;b.classList.toggle('cur',!!cp&&!cp.kind&&(cp.tint||TINTS[0])===b.dataset.c)}
-  $('info').textContent=tool==='pen'?'Dessinez sur le plan en maintenant le clic.':tool==='text'?'Cliquez sur le plan pour poser le texte.':tool==='erase'?'Cliquez ou glissez sur un dessin ou un texte pour l’effacer.':sel==null?'Cliquez sur un élément jaune pour le sélectionner, puis glissez-le.':'Glissez pour déplacer. Flèches : ajuster. R : tourner. Suppr : retirer.';
+  $('info').textContent=tool==='pen'?'Dessinez sur le plan en maintenant le clic.':tool==='text'?'Cliquez sur le plan pour poser le texte.':tool==='erase'?'Cliquez ou glissez sur un dessin ou un texte pour l’effacer.':sel==null?'Cliquez sur un élément jaune pour le sélectionner, puis glissez-le.':'Glissez pour déplacer. Tirez le rond au-dessus pour tourner librement (Maj : par pas de 15°). Suppr : retirer.';
 }
 function drawNote(it){
   const g=el('g',{class:'it','data-id':it.id,transform:`translate(${it.cx} ${it.cy})`+((it.kind==='text'||it.kind==='shape')?` rotate(${it.r||0})`:'')},layer);
@@ -205,10 +207,15 @@ function drawNote(it){
     const b=n.getBBox();
     el('rect',{x:b.x-4,y:b.y-4,width:b.width+8,height:b.height+8,fill:'none',stroke:'#e8512b','stroke-width':2,'stroke-dasharray':'5 3','pointer-events':'none'},g);
     if(it.kind==='shape'&&!it.locked)el('circle',{class:'hd','data-id':it.id,cx:it.w/2,cy:it.shape==='line'?0:it.h/2,r:7,fill:'#e8512b',stroke:'#fff','stroke-width':2,style:'cursor:nwse-resize'},g);
+    if(it.kind!=='path'&&!it.locked)rotHandle(g,it.id,b.x+b.width/2,b.y-4);
     if(document.activeElement!==$('col'))$('col').value=it.color;
     if(document.activeElement!==$('sz'))$('sz').value=(it.kind==='path'||it.kind==='shape')?it.sw:Math.round((it.fs-8)/3);
     if(it.kind==='text'&&document.activeElement!==$('txt'))$('txt').value=it.text;
   }
+}
+function rotHandle(g,id,x,y){
+  el('line',{x1:x,y1:y,x2:x,y2:y-20,stroke:'#e8512b','stroke-width':1.5,'pointer-events':'none'},g);
+  el('circle',{class:'rh','data-id':id,cx:x,cy:y-20,r:7,fill:'#fff',stroke:'#e8512b','stroke-width':2.5,style:'cursor:grab'},g);
 }
 function lockIcon(g,x,y){
   el('rect',{x,y:y+5,width:10,height:8,rx:1.5,fill:'#444','pointer-events':'none'},g);
@@ -218,6 +225,8 @@ function pt(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p
 svg.addEventListener('pointerdown',e=>{
   if(!ready||readOnly)return;
   if(tool!=='move'){toolDown(e);return}
+  const rh=e.target.closest('.rh');
+  if(rh){const ri=items.find(i=>i.id===rh.dataset.id);if(ri&&!ri.locked){snap();drag={it:ri,rotate:true,moved:false};svg.setPointerCapture(e.pointerId)}return}
   const hd=e.target.closest('.hd');
   if(hd){const hi=items.find(i=>i.id===hd.dataset.id);if(hi&&!hi.locked){snap();drag={it:hi,resize:true,moved:false};svg.setPointerCapture(e.pointerId)}return}
   const g=e.target.closest('.it');
@@ -231,6 +240,11 @@ svg.addEventListener('pointerdown',e=>{
 svg.addEventListener('pointermove',e=>{
   if(tool!=='move'){toolMove(e);return}
   if(!drag)return;const p=pt(e);
+  if(drag.rotate){
+    const it=drag.it;let a=Math.atan2(p.y-it.cy,p.x-it.cx)*180/Math.PI+90;
+    a=((a%360)+360)%360;if(e.shiftKey)a=Math.round(a/15)*15%360;
+    it.r=a;drag.moved=true;render();return;
+  }
   if(drag.resize){
     const it=drag.it,dx=p.x-it.cx,dy=p.y-it.cy,a=-(it.r||0)*Math.PI/180;
     const lx=dx*Math.cos(a)-dy*Math.sin(a),ly=dx*Math.sin(a)+dy*Math.cos(a);
@@ -300,6 +314,8 @@ function addShape(s){
   items.push(it);sel=it.id;render();save();
 }
 $('s_rect').onclick=()=>addShape('rect');$('s_circle').onclick=()=>addShape('circle');$('s_tri').onclick=()=>addShape('tri');$('s_line').onclick=()=>addShape('line');
+$('ang').addEventListener('focus',snap);
+$('ang').addEventListener('input',()=>{const it=cur();if(!it||it.locked||it.kind==='path')return;const v=parseFloat($('ang').value);if(isNaN(v))return;it.r=((v%360)+360)%360;render();save()});
 function setZoom(z){zoom=Math.max(.4,Math.min(2.5,z));svg.setAttribute('width',W*zoom);svg.setAttribute('height',H*zoom)}
 $('zoomin').onclick=()=>setZoom(zoom*1.2);
 $('zoomout').onclick=()=>setZoom(zoom/1.2);
