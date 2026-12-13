@@ -82,7 +82,7 @@ const nid=()=>'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 let items=initial(),sel=null,hist=[],zoom=1,dbc=null,ready=false,readOnly=false,remote={},known={},timer=null,slow=null,flushing=false,again=false,pendingRebuild=false;
 let tool='move',pen=null,erasing=false,erased=false,drag=null;
 const r1=v=>Math.round(v*10)/10;
-function docOf(it){const o={};for(const k of Object.keys(it).sort()){if(k==='id'||k==='w'||k==='h'||k==='src')continue;let v=it[k];if(k==='cx'||k==='cy'||k==='r')v=r1(v);if(k==='t'&&!v)continue;o[k]=v}return o}
+function docOf(it){const o={};for(const k of Object.keys(it).sort()){if(k==='id'||k==='src'||((k==='w'||k==='h')&&!it.kind))continue;let v=it[k];if(k==='cx'||k==='cy'||k==='r')v=r1(v);if(k==='t'&&!v)continue;o[k]=v}return o}
 const ser=d=>JSON.stringify(d);
 const resetKnown=()=>{known={};for(const it of items)known[it.id]=ser(docOf(it))};
 function status(k){const m={ok:'Plan partagé : les modifications sont visibles par tous.',local:'Mode local : vos modifications restent sur cet appareil.',ro:'Lecture seule : demandez un accès Contributeur pour modifier.',conn:'Connexion au plan partagé…',slow:'Connexion lente : les données peuvent ne pas être à jour.'};$('status').textContent=m[k]||k}
@@ -124,7 +124,7 @@ function rebuild(){
   for(const id in remote){
     const d=remote[id];
     if(BASE[id]){if(d.deleted)map.delete(id);else if(map.has(id))Object.assign(map.get(id),d)}
-    else if(!d.deleted){const b=d.from&&BASE[d.from];extras.push({...d,id,...(b?{w:b.w,h:b.h}:{})})}
+    else if(!d.deleted){const b=d.from&&BASE[d.from],x={...d,id,...(b?{w:b.w,h:b.h}:{})};if(x.kind==='shape'){if(!(x.w>0))x.w=x.shape==='line'?120:80;if(!(x.h>0))x.h=x.shape==='line'?10:60}extras.push(x)}
   }
   items=[...map.values(),...extras].sort((a,b)=>(a.t||0)-(b.t||0));
   if(!items.find(i=>i.id===sel))sel=null;
